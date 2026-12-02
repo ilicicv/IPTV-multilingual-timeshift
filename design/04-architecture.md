@@ -59,83 +59,94 @@ The receiver has no tuner, no hardware demultiplexer and no hardware descrambler
 
 ### 1.2 Module interactions
 
-Arrows show who calls whom; dashed arrows are events and callbacks back to the caller.
+The layers are drawn from top to bottom as in 1.1; every module carries the name of its block (DTV MW = DTV Middleware, Runtime = application runtime). A solid arrow is a call or request to the module below; a double arrow is a call with results and events back to the caller; a dashed line marked ▲ is an event, a callback or rendered output that goes up to the module above. The headend is reached only through the network interface in Drivers / HAL; the keyboard events reach the Native Shell window, which passes them to the Web UI and handles Ctrl+Q itself.
 
 ```mermaid
 flowchart TB
-    subgraph EXT ["External (headend, simulated)"]
-        REST["OTT MW REST server"]
-        HE["Streaming server"]
-    end
     subgraph APPL ["Applications"]
         UI["Web UI"]
     end
     subgraph AL ["Middleware / AL"]
-        SH["Native Shell + WebKitGTK"]
-        subgraph DTVMW ["DTV Middleware"]
-            API["Web API server"]
-            ZAP["Zapper and state machine"]
-            SEM["Service and EPG manager"]
-            RTSP["RTSP client and reconnect"]
-            PSI["PSI parser"]
-            CAC["CA control"]
-            CFG["Configuration loader"]
-        end
+        SH["Runtime: Native Shell + WebKitGTK"]
+        API["DTV MW: Web API server"]
+        CFG["DTV MW: Configuration loader"]
+        ZAP["DTV MW: Zapper and state machine"]
+        SEM["DTV MW: Service and EPG manager"]
+        RTSP["DTV MW: RTSP client and reconnect"]
+        PSI["DTV MW: PSI parser"]
+        CAC["DTV MW: CA control"]
         TP["Media Player (custom)"]
         BUF[("Timeshift buffer and index")]
     end
     subgraph PALL ["Platform / PAL / OS"]
-        subgraph SDK ["DTV SDK"]
-            IN["IP input"]
-            MPA["Media pipeline adapter"]
-        end
+        IN["DTV SDK: IP input"]
         DMX["Software DEMUX"]
-        GST["GStreamer: SW video and audio decoders"]
         CA["CA SDK"]
+        MPA["DTV SDK: Media pipeline adapter"]
+        GST["A/V SDK: GStreamer SW decoders"]
+    end
+    subgraph HALL ["Drivers / HAL"]
+        KBD["Keyboard (HMI)"]
+        GPU["GPU"]
+        AUD["Audio output"]
+        NIC["NIC"]
+    end
+    subgraph EXT ["External (headend, simulated)"]
+        REST["OTT MW REST server"]
+        HE["Streaming server"]
     end
 
-    SH -- "loads, token" --> UI
-    UI -- "commands (WebSocket)" --> API
-    API -.-> UI
-    API --> ZAP
-    ZAP -.-> API
+    UI <-- "commands / events (WebSocket)" --> API
+    UI -. "loaded by the Shell, token ▲" .- SH
+    SH -. "key events ▲" .- KBD
+    SH -. "video layer ▲ (render)" .- GST
+    API <--> ZAP
+    CFG --> ZAP
     ZAP --> SEM
-    SEM -- "HTTP" --> REST
     ZAP --> RTSP
-    RTSP -- "RTSP" --> HE
-    HE -- "RTP" --> IN
+    ZAP <-- "set_seed, clear_cw, reset" --> CAC
+    ZAP -. "PAT, PMT ▲" .- PSI
+    ZAP <-- "open, pause, seek, ..." --> TP
     ZAP -- "open input" --> IN
     ZAP -- "live PID channels, section filters" --> DMX
-    IN -- "live input" --> DMX
-    DMX -. "sections" .-> PSI
-    DMX -. "ECM" .-> CAC
-    DMX -. "append (packet group)" .-> TP
-    PSI -.-> ZAP
+    CFG -- "init" --> CA
     CAC --> CA
-    CAC -.-> ZAP
-    ZAP -- "open, pause, seek, ..." --> TP
-    TP -.-> ZAP
+    PSI -. "sections ▲" .- DMX
+    CAC -. "ECM ▲" .- DMX
+    TP -. "append ▲ (packet group)" .- DMX
     TP --> BUF
     TP -- "descramble" --> CA
     TP -- "playback input" --> DMX
+    TP <-- "create, play, pause, flush" --> MPA
+    IN -- "live input" --> DMX
     DMX -- "video and audio ES" --> MPA
-    TP -- "create, play, pause, flush" --> MPA
     MPA --> GST
-    MPA -.-> TP
-    GST -- "video layer" --> SH
-    CFG --> ZAP
-    CFG --> CA
+    GST --> GPU
+    GST --> AUD
+    IN --> NIC
+    SEM -- "HTTP" --> NIC
+    RTSP -- "RTSP" --> NIC
+    NIC <--> HE
+    NIC <--> REST
+
+    %% invisible links below only keep the layers in order
+    PSI & CAC & TP & BUF & SEM & RTSP ~~~ IN & DMX & CA
+    GST ~~~ KBD & GPU & AUD & NIC
+
     classDef app fill:#d6e4ff,stroke:#2f5fb3,color:#0b1f44
     classDef al fill:#d9f2e3,stroke:#2e8b57,color:#0d2b1a
     classDef pal fill:#fff1cc,stroke:#c08a00,color:#3a2a00
+    classDef hal fill:#f3dcdc,stroke:#a33b3b,color:#3a0f0f
     classDef ext fill:#eeeeee,stroke:#777777,color:#222222
     class UI app
     class SH,API,ZAP,SEM,RTSP,PSI,CAC,CFG,TP,BUF al
     class IN,DMX,MPA,GST,CA pal
+    class NIC,GPU,AUD,KBD hal
     class REST,HE ext
     style APPL fill:#f2f6ff,stroke:#2f5fb3
     style AL fill:#f2fbf6,stroke:#2e8b57
     style PALL fill:#fffaf0,stroke:#c08a00
+    style HALL fill:#fdf3f3,stroke:#a33b3b
     style EXT fill:#f7f7f7,stroke:#777777
 ```
 
@@ -450,7 +461,7 @@ Rules:
 | LIVE / PAUSED / TIMESHIFT | ARCH-10 | Substates of PLAYING: at the end of the buffer / pipeline paused / behind live. |
 | RECEIVING / RECONNECTING / STOPPED | ARCH-06 | Independent reception state while PLAYING; STOPPED after the third failed restore attempt (no further attempts). |
 
-The state diagram, the transition table and the phases of ZAPPING are in `06-sequences.md` (ST-01, ST-02, ST-03).
+The state diagrams (main states ST-01, substates of PLAYING ST-01a, reception state ST-01b), the transition table, the phases of ZAPPING (ST-02) and the key state (ST-03) are in `06-sequences.md`, section 1.
 
 There is no error state: after an error the receiver stays in PLAYING if something is still playing from the buffer, otherwise it goes to IDLE.
 

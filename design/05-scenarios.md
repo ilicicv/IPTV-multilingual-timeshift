@@ -34,7 +34,7 @@ Each scenario (SC) is a use case: one user goal or one trigger, described as a c
 | Preconditions | Configuration file present; headend running. |
 | Postconditions | PLAYING / LIVE; recording into the timeshift buffer; key valid for the session. |
 | Route | (d) during the start checks, then (d,m) + (m,d). |
-| FR | FR-01, FR-02, FR-03, FR-04, FR-05, FR-06, FR-22, FR-23, FR-40, FR-51, FR-68, FR-74, FR-82, FR-83, FR-89, FR-91, FR-92, FR-93 |
+| FR | FR-01, FR-02, FR-03, FR-04, FR-05, FR-06, FR-22, FR-23, FR-40, FR-51, FR-68, FR-74, FR-82, FR-83, FR-89, FR-91, FR-92, FR-93, FR-95, FR-99 |
 
 **Main flow**
 
@@ -69,7 +69,7 @@ Each scenario (SC) is a use case: one user goal or one trigger, described as a c
 | Preconditions | ZAPPING after a key entry (SC-01, step 7). |
 | Postconditions | IDLE with the key dialog open, nothing recorded; or, after the retry, PLAYING / LIVE. |
 | Route | (d) only; nothing is recorded. |
-| FR | FR-08, FR-09, FR-10, FR-11, FR-64, FR-86 |
+| FR | FR-08, FR-09, FR-10, FR-11, FR-64, FR-86, FR-96 |
 
 **Main flow**
 
@@ -97,7 +97,7 @@ Each scenario (SC) is a use case: one user goal or one trigger, described as a c
 | Preconditions | Key entered or verified in the session; PLAYING or IDLE. |
 | Postconditions | PLAYING / LIVE on the new service; buffer of the old service deleted. |
 | Route | (d) during steps 4 to 7, then (d,m) + (m,d). |
-| FR | FR-07, FR-12, FR-13, FR-14, FR-15, FR-17, FR-18, FR-19, FR-20, FR-21, FR-22, FR-44, FR-47, FR-52, FR-72, FR-77, FR-78, FR-79, FR-80, FR-82, FR-85, FR-87, FR-92 |
+| FR | FR-07, FR-12, FR-13, FR-14, FR-15, FR-17, FR-18, FR-19, FR-20, FR-21, FR-22, FR-44, FR-47, FR-52, FR-72, FR-77, FR-78, FR-79, FR-80, FR-82, FR-85, FR-87, FR-92, FR-100, FR-102, FR-103 |
 
 **Main flow**
 
@@ -216,7 +216,7 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 | Preconditions | PLAYING. |
 | Postconditions | TIMESHIFT, PAUSED (if paused before) or LIVE (if the jump reaches live). |
 | Route | (d,m) + (m,d). |
-| FR | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-39, FR-64 |
+| FR | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-39, FR-64, FR-97 |
 
 **Main flow**
 
@@ -270,7 +270,7 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 | Actor, trigger | User presses A, chooses a language and presses Enter (`audio.select`). |
 | Preconditions | PLAYING (any substate). |
 | Postconditions | Selected audio plays; the language is the session preference. |
-| FR | FR-49, FR-50, FR-51, FR-52 |
+| FR | FR-49, FR-50, FR-51, FR-52, FR-98 |
 
 **Main flow**
 
@@ -351,7 +351,7 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 | Preconditions | PLAYING / RECEIVING. |
 | Postconditions | RECEIVING again; same substate as before; buffer kept. |
 | Route | During the interruption (m,d); after the restore (d,m) + (m,d). |
-| FR | FR-53, FR-54, FR-55, FR-56, FR-57, FR-60, FR-81 |
+| FR | FR-53, FR-54, FR-55, FR-56, FR-57, FR-60, FR-81, FR-101 |
 
 **Main flow**
 
@@ -472,7 +472,7 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 | Actor, trigger | User presses Ctrl+Q (the only exit key); or the window manager requests to close the window (Alt+F4, end of session), which the Native Shell handles the same way. |
 | Preconditions | Application running, any state. |
 | Postconditions | Process ended; no buffer, no keys in memory. |
-| FR | FR-77, FR-85, FR-86, FR-94 |
+| FR | FR-85, FR-86, FR-94, FR-100 |
 
 **Main flow**
 

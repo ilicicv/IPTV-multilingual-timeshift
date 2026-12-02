@@ -6,7 +6,8 @@ The CA SDK holds the user key and the control word and performs all cryptography
 
 | Party | Role |
 |---|---|
-| DTV Middleware, CA control (ARCH-08) | `init`, `set_seed`, `process_ecm`, `clear_cw`, `reset`. |
+| DTV Middleware, Configuration loader (ARCH-09) | `init` at start. |
+| DTV Middleware, CA control (ARCH-08) | `set_seed`, `process_ecm`, `clear_cw`, `reset`. |
 | Media Player (ARCH-10) | `descramble`. |
 | CA SDK (ARCH-15) | Callee; reached through the CA interface of the DTV SDK. |
 

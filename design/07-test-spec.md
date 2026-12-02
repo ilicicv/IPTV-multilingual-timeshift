@@ -1,12 +1,25 @@
 # 07 Test specification
 
+## 0. Verification plan
+
+| Item | Rule |
+|---|---|
+| Methods | Every requirement has a verification method in `spec/02-requirements.md`: **Test**, **Inspection** or **Demonstration**. |
+| Test | Every FR is verified by its own test T-xx (same number). A TR with the method Test is verified by the test of its parent FR (e.g. TR-22 by T-83, TR-36 by T-34). An HLR is verified when all its FRs are verified. T-DEMO demonstrates playback with and without the correct key. |
+| Inspection | HLR-22, FR-86, FR-102, TR-24, TR-26, TR-32, TR-37, TR-40, TR-41, TR-42 and TR-43 are verified by a review of the code and the build against a checklist: one item per requirement, with the file or module where it is met (e.g. TR-24: no key in files, logs or the buffer; zeroing in `reset` and `clear_cw`). FR-86 and FR-102 also have unit tests (T-86, T-102). |
+| Demonstration | FR-91 and TR-27 are shown on the target system (T-91) and recorded with a screenshot. |
+| Order | Unit tests (CA SDK, DEMUX, buffer index, PSI parser) first, then integration tests with the simulated headend and the scripted WebSocket client, then acceptance tests in the target environment, then T-DEMO. |
+| Regression | After every change the unit and integration tests of the changed modules are repeated, and the acceptance tests of the affected FRs (found through `spec/03-traceability.md`). |
+| Entry criteria | Build of the receiver and of the test build; simulated headend and test media prepared and checked with ffprobe; test configuration files ready. |
+| Exit criteria | All tests Passed, or a Failed or Not verifiable result with an accepted reason; the inspection checklist complete; the results recorded in a test report with their evidence. |
+
 ## 1. Test environment
 
 | Item | Description |
 |---|---|
 | Receiver | Build under test on the target Linux environment; receiver log with monotonic timestamps; GStreamer log and QoS statistics enabled. |
 | Headend | Simulated headend (`design/api/headend-interface.md`) with its test scenarios selected per test. |
-| Services | S1: `service_id` 101, number 1, "Test One", audio eng (PID 257) and srp (PID 258), EPG events. S2: 102, "Test Two", audio eng only, EPG events. S3: 103, "Test Three", one audio stream without language tag, no EPG events. Service list variant L2 (only for T-73): S1 to S3 plus S4: `service_id` 104, number 4, "Test Four", empty `rtsp_url`. |
+| Services | S1: `service_id` 101, number 1, "Test One", audio eng (PID 257) and srp (PID 258), EPG events. S2: 102, "Test Two", audio eng only, EPG events. S3: 103, "Test Three", one audio stream without language tag, no EPG events. Service list variant with S4 (only for T-73): S1 to S3 plus S4: `service_id` 104, number 4, "Test Four", empty `rtsp_url`. |
 | Subscriber | Subscriber ID 12345; correct seed `Ab3dEf6hIj9kLm2n`; wrong seed `Zz9yXx8wVv7uTt6s`. |
 | Test media | Clear source TS prepared with FFmpeg: H.264 1920 x 1080, 30 fps, GOP 1 s with `random_access_indicator`, on-screen time code; AAC tones eng 440 Hz, srp 880 Hz. Origin, FFmpeg command and SHA-256 checksum recorded; contents checked independently with ffprobe. |
 | Configuration | Default test configuration; variant with `buffer.duration_s` = 60 for buffer-limit tests. |
@@ -26,14 +39,14 @@ When the tests are executed, each result is recorded in a separate test report a
 
 ## 2. Tests
 
-Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T-94 (exit, FR-94) is placed under HLR-15 with the other keyboard tests, and T-95 is the demonstration in section 3. **Preconditions and input data** give the starting state and the test data (configuration, headend scenario, test media), **Steps** the actions of the tester or the test script in order, **Expected output** the measurable result. **Level**: Unit (one module tested alone), Integration (several modules together or with the headend, often driven by the scripted WebSocket client), Acceptance (user scenario in the target environment).
+Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T-94 (exit) is placed under HLR-15 with the other keyboard tests, the tests T-95 to T-103 of the additional FRs are in the last subsection, and T-DEMO is the demonstration in section 3. **Preconditions and input data** give the starting state and the test data (configuration, headend scenario, test media), **Steps** the actions of the tester or the test script in order, **Expected output** the measurable result. **Level**: Unit (one module tested alone), Integration (several modules together or with the headend, often driven by the scripted WebSocket client), Acceptance (user scenario in the target environment).
 
 ### HLR-01 Key entry
 
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
 | T-01 | Key dialog at start | PRE-A | 1. Start the application. | The key dialog is shown; nothing plays; `state.get` returns IDLE and key `none`. | FR-01 | Acceptance |
-| T-02 | Masked key input | PRE-A | 1. Type `Ab3d`.<br/>2. Press Tab.<br/>3. Press Tab.<br/>4. Press Backspace. | 1: four masked characters. 2: `Ab3d` is shown. 3: masked again. 4: three characters remain. The value is otherwise unchanged. | FR-02 | Acceptance |
+| T-02 | Masked key input | PRE-A | 1. Type `Ab3d`.<br/>2. Press Backspace. | 1: four masked characters. 2: three masked characters remain. | FR-02 | Acceptance |
 | T-03 | Key form check | PRE-A; scripted WebSocket client | Send `key.set` with: `abc`; `Ab3dEf6hIj9kLm2n7` (17 characters); `Ab3d Ef6hIj9kLm2` (space); `Ab3dEf6hIj9kLm2_`. | Every command: `completed`, `success: false`, `invalid_key_format`; no `set_seed` in the log; state stays IDLE; in the UI "Invalid key." is shown and the dialog stays open. | FR-03 | Integration |
 | T-04 | Key verification indication | PRE-A; service list available | 1. Type the correct key, press Enter. | "Verifying key..." with a loading indicator is shown from the moment the start of S1 waits for the ECM until `key.state-changed` is `valid` or `invalid`; it is not shown while the service list is missing. | FR-04 | Acceptance |
 | T-05 | First service after key entry | PRE-A | 1. Type the correct key, press Enter. | S1 (first in the list) plays live; `service.changed` with `service_id` 101. | FR-05 | Acceptance |
@@ -47,7 +60,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 |---|---|---|---|---|---|---|
 | T-09 | Key rejection | PRE-A | 1. Type the wrong key, press Enter. | The dialog shows an empty field and "Invalid key. Please try again." in red; nothing plays; state IDLE; the log shows `reset` of the CA SDK and no record channel opened. | FR-09 | Acceptance |
 | T-10 | Retry after rejection | After T-09 | 1. Type the correct key, press Enter. | S1 plays; the headend log shows a new SETUP and PLAY for S1. | FR-10 | Acceptance |
-| T-11 | Closing the dialog after rejection | After T-09 | 1. Press Esc.<br/>2. Press K. | 1: the dialog closes, nothing plays, state IDLE. 2: the key dialog opens again. | FR-11 | Acceptance |
+| T-11 | Closing the dialog after rejection | After T-09 | 1. Press Esc. | The dialog closes, nothing plays, state IDLE. | FR-11 | Acceptance |
 
 ### HLR-03 Next and previous channel
 
@@ -103,7 +116,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 | T-34 | Combined jumps | PRE-B, live | 1. Press R three times, 200 ms apart.<br/>2. Go live; press F, then R within 200 ms. | 1: exactly one `seek(-30)` and one flush in the log; offset 30 s ± 1 s; three `completed` after the jump. 2: one jump of -10 s (F at live adds nothing). | FR-34 | Integration |
 | T-35 | Jump limit at the oldest content | PRE-B with `buffer.duration_s` = 60, playing for 90 s | 1. Press R ten times quickly. | The position is the oldest random access point; offset 60 s ± 1 s. | FR-35 | Integration |
 | T-36 | Clean picture after a jump | Index with random access points at 0.0, 1.0, 2.0 s; then acceptance with the test stream | 1. Unit: seek to 1.5 s.<br/>2. Acceptance: make 20 jumps of different size. | 1: the position is the point at 1.0 s. 2: no decoding errors in the GStreamer log and no visible artefacts. | FR-36 | Unit |
-| T-37 | Offset display | PRE-B, live | 1. Press P, wait 10 s.<br/>2. Press P, then R. | 1: the offset is shown during the whole pause and changes every 1 s. 2: after the jump the offset is shown for 5 s ± 0.3 s. | FR-37 | Acceptance |
+| T-37 | Offset display while paused | PRE-B, live | 1. Press P, wait 10 s. | The offset is shown during the whole pause and changes every 1 s. | FR-37 | Acceptance |
 
 ### HLR-09 Return to live
 
@@ -138,7 +151,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 | T-49 | Language list | PRE-B | 1. Press A on S1.<br/>2. Change to S3, press A. | 1: eng and srp. 2: Unknown. | FR-49 | Acceptance |
 | T-50 | Language change | PRE-B; test audio: eng 440 Hz, srp 880 Hz | 1. Live: choose srp.<br/>2. Go to offset 30 s, choose eng. | 1 and 2: the tone changes to the selected language from the current position; the video continues without a video flush (log). | FR-50 | Acceptance |
 | T-51 | Default language | PRE-A | 1. Enter the correct key. | S1 plays the first audio stream (eng). | FR-51 | Acceptance |
-| T-52 | Language preference | PRE-B | 1. Choose srp on S1.<br/>2. Change to S2 (eng only).<br/>3. Change back to S1.<br/>4. Choose "Unknown" on S3, then change to S1. | 2: eng plays. 3: srp plays. 4: S1 plays srp (the preference is unchanged). | FR-52 | Acceptance |
+| T-52 | Language preference | PRE-B | 1. Choose srp on S1.<br/>2. Change to S2 (eng only).<br/>3. Change back to S1. | 2: eng plays. 3: srp plays. | FR-52 | Acceptance |
 
 ### HLR-13 Recovery from stream interruption
 
@@ -167,7 +180,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
 | T-65 | Key map | PRE-B | 1. Press every key of the key map once, in a state where it is allowed. | Each key performs exactly its function in the key map (checklist). | FR-65 | Acceptance |
-| T-66 | Keys in panels and the key dialog | Step 1: PRE-B; step 2: PRE-A | 1. Channel list open: press Up, Down, Left, Right.<br/>2. Key dialog open: press Up, G, P, M, 5, Tab, Enter.<br/>3. Key dialog open: press Ctrl+Q. | 1: the highlight moves in the list; channel and volume do not change. 2: Up, G, P and M have no effect; 5 is added to the key field; Tab shows or hides the text; Enter confirms. 3: the application exits (shutdown order of SC-17). | FR-66 | Acceptance |
+| T-66 | Keys in panels | PRE-B | 1. Channel list open: press Up, Down, Left, Right. | The highlight moves in the list; channel and volume do not change. | FR-66 | Acceptance |
 | T-67 | Closing a panel | PRE-B | 1. Open the channel list, guide and language list in turn; close each with Esc, then with Backspace.<br/>2. Open the key dialog, type two characters, press Backspace, then Esc. | 1: each panel closes and the TV view is shown. 2: Backspace deletes one character and the dialog stays open; Esc closes it. | FR-67 | Acceptance |
 | T-94 | Exit | PRE-B | 1. Press Ctrl+Q while S1 is playing.<br/>2. Start again, open the key dialog (fresh start, no key), press Ctrl+Q. | 1 and 2: the receiver log shows `EXIT trigger=ctrl_q`, `MP_OP op=close`, `CA_OP op=reset`; in 1 the headend log shows TEARDOWN; the process has ended (no process of the application remains). | FR-94 | Acceptance |
 
@@ -180,7 +193,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 | T-70 | No service list | First start; REST server down | 1. Enter the correct key.<br/>2. Start the REST server. | 1: "The service list is currently unavailable." 2: S1 starts without further input. | FR-70 | Acceptance |
 | T-71 | Service removed during playback | PRE-B, S2 playing | 1. Headend removes S2 and the list is refreshed. | Playback stops; empty screen with "The service is currently unavailable."; state IDLE. | FR-71 | Integration |
 | T-72 | Service identity | PRE-B | 1. Refresh the list with number 2 now `service_id` 202.<br/>2. Type 2, Enter. | The service 202 starts (its `rtsp_url` in the headend log), not 102. | FR-72 | Integration |
-| T-73 | Invalid stream address | PRE-B with service list variant L2 | 1. Type 4, Enter. | "The service is currently unavailable."; no RTSP request. | FR-73 | Acceptance |
+| T-73 | Invalid stream address | PRE-B with the service list variant with S4 | 1. Type 4, Enter. | "The service is currently unavailable."; no RTSP request. | FR-73 | Acceptance |
 
 ### HLR-17 EPG data from the OTT middleware
 
@@ -194,7 +207,7 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
-| T-77 | Stream session | PRE-A | 1. Start S1 with the correct key.<br/>2. Change to S2.<br/>3. Press Ctrl+Q.<br/>4. Start again, repeat steps 1 and 2, then close the window with Alt+F4. | Headend log: SETUP and PLAY for S1 with the `rtsp_url` of the list unchanged; TEARDOWN S1; SETUP and PLAY S2; TEARDOWN at exit, both for Ctrl+Q and for Alt+F4; the receiver log shows `EXIT` with the trigger and `CA_OP op=reset`. | FR-77 | Integration |
+| T-77 | Opening the stream session | PRE-A | 1. Start S1 with the correct key.<br/>2. Change to S2. | Headend log: SETUP and PLAY for S1 and then for S2, each with the `rtsp_url` of the service list unchanged. | FR-77 | Integration |
 | T-78 | Time limits of a service start | PRE-B; one headend fault per run | Runs: SETUP delayed 4 s; no RTP; no PAT; no ECM; only malformed ECM sections (wrong length) every 500 ms; video start packet withheld. | Errors at 3 s, 2 s, 2 s, 2 s, 2 s, 2 s (± 0.2 s) with `rtsp_setup_failed`, `no_stream`, `pat_pmt_timeout`, `ecm_timeout`, `ecm_timeout` (measured from the PMT, not restarted by the discarded ECMs), `descrambling_failed`. | FR-78 | Integration |
 
 ### HLR-19 Program information from the stream
@@ -212,8 +225,8 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 | T-82 | Recording only after a verified key | PRE-A | 1. Enter the wrong key, then the correct key. | No `append` before `CA_OK` in the log; after the wrong key the buffer is empty. | FR-82 | Integration |
 | T-83 | Scrambled buffer | PRE-B; test build with `test.buffer_dump_path` set in the configuration | 1. Let the receiver write the first 10 s of the buffer to the dump file. | The dumped packets equal the received TS packets byte for byte; video and audio packets have `transport_scrambling_control` 10. | FR-83 | Integration |
 | T-84 | Descrambling check | PRE-B; S2 scrambled with another control word than in its ECM | 1. Change to S2. | "The content cannot be descrambled."; state IDLE. | FR-84 | Acceptance |
-| T-85 | Lifetime of the buffer | PRE-B; test build (BUFFER log records) | 1. Change to S2.<br/>2. Interrupt RTP for 6 s. | 1: after the change the `oldest` time in the BUFFER log records is not earlier than the start of S2. 2: the `oldest` time is unchanged after the restore. | FR-85 | Integration |
-| T-86 | Erasing keys | CA SDK unit test with memory inspection; code inspection | 1. `set_seed`, `process_ecm`, then `reset`.<br/>2. `clear_cw` after a CW. | 1: user key and CW memory are all zero. 2: CW memory is zero. Inspection: no key in files or logs. | FR-86 | Unit |
+| T-85 | Deleting the buffer | PRE-B; test build (BUFFER log records) | 1. Change to S2. | After the change the `oldest` time in the BUFFER log records is not earlier than the start of S2. | FR-85 | Integration |
+| T-86 | Erasing all keys | CA SDK unit test with memory inspection; code inspection | 1. `set_seed`, `process_ecm`, then `reset`. | User key and CW memory are all zero. Inspection: no key in files or logs. | FR-86 | Unit |
 
 ### HLR-21 Interface between the Web UI and the middleware
 
@@ -242,8 +255,24 @@ Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T
 |---|---|---|---|---|---|---|
 | T-93 | Configuration at start | Test configuration files | Runs: missing file; invalid JSON; no `subscriber_id`; `salt_hex` of 30 characters; `buffer.duration_s` = 7200; `timeouts.ecm_s` = 0; local HTTP port already in use; valid file. | Every run except the last: the error is written to the log and the standard error output and the application does not start. Valid file: the application starts. | FR-93 | Integration |
 
+### Additional tests
+
+Tests of the additional FRs (FR-95 to FR-103, requirements section 2.25).
+
+| ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
+|---|---|---|---|---|---|---|
+| T-95 | Showing the typed key | PRE-A | 1. Type `Ab3d`.<br/>2. Press Tab.<br/>3. Press Tab.<br/>4. Press Enter. | 2: `Ab3d` is shown. 3: masked again. 4: the confirmed key is `Ab3d` (the value is unchanged). | FR-95 | Acceptance |
+| T-96 | Reopening the dialog after rejection | After T-11 | 1. Press K. | The key dialog opens again. | FR-96 | Acceptance |
+| T-97 | Offset display after a jump | PRE-B, live | 1. Press R. | The offset is shown for 5 s ± 0.3 s and then hidden. | FR-97 | Acceptance |
+| T-98 | Audio stream without a language tag | PRE-B | 1. Choose srp on S1.<br/>2. Change to S3, choose "Unknown".<br/>3. Change to S1. | 2: the untagged audio plays on S3. 3: S1 plays srp (the preference is unchanged). | FR-98 | Acceptance |
+| T-99 | Keys in the key dialog | PRE-A | 1. Key dialog open: press Up, G, P, M, 5, Backspace.<br/>2. Press Enter. | 1: Up has no effect; G, P, M and 5 are added to the key field (no guide, pause or mute); Backspace deletes the 5. 2: the key `GPM` is confirmed and rejected by the form check ("Invalid key."). Ctrl+Q in the dialog is covered by T-94. | FR-99 | Acceptance |
+| T-100 | Closing the stream session | PRE-A | 1. Start S1 with the correct key, change to S2.<br/>2. Press Ctrl+Q.<br/>3. Start again, start S1, then close the window with Alt+F4. | Headend log: 1: TEARDOWN S1 before SETUP S2. 2 and 3: TEARDOWN at exit; the receiver log shows `EXIT` with the trigger (`ctrl_q`, `window_close`) and `CA_OP op=reset`. | FR-100 | Integration |
+| T-101 | Keeping the buffer on restore | PRE-B; test build (BUFFER log records) | 1. Interrupt RTP for 6 s. | The `oldest` time in the BUFFER log records is unchanged after the restore. | FR-101 | Integration |
+| T-102 | Erasing the control word on a service change | CA SDK unit test with memory inspection; code inspection | 1. `clear_cw` after a CW.<br/>2. Inspect the channel change path. | 1: CW memory is zero. 2: `clear_cw` is called after `close` of the Media Player on every service change. | FR-102 | Unit |
+| T-103 | Channel change time | PRE-B; headend without faults | 1. Press Channel up 10 times, waiting for the picture each time.<br/>2. Type 2, Enter.<br/>3. Open the channel list, choose S1, Enter. | For every change: time from the `CMD` record of the command to the next `MPA FIRST_FRAME` record ≤ 3 s. | FR-103 | Acceptance |
+
 ## 3. Demonstration of playback with and without the correct key
 
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
-| T-95 | Playback with and without the correct key | PRE-A; S2 of the headend scrambled with another control word than in its ECM | 1. Enter the correct seed.<br/>2. Exit, restart, enter the wrong seed.<br/>3. Enter the correct seed.<br/>4. Change to S2. | 1: S1 plays; pause and jump back work. 2: "Invalid key. Please try again.", nothing plays, buffer empty. 3: S1 plays. 4: "The content cannot be descrambled.", nothing plays. | FR-05, FR-09, FR-10, FR-84 | Acceptance |
+| T-DEMO | Playback with and without the correct key | PRE-A; S2 of the headend scrambled with another control word than in its ECM | 1. Enter the correct seed.<br/>2. Exit, restart, enter the wrong seed.<br/>3. Enter the correct seed.<br/>4. Change to S2. | 1: S1 plays; pause and jump back work. 2: "Invalid key. Please try again.", nothing plays, buffer empty. 3: S1 plays. 4: "The content cannot be descrambled.", nothing plays. | FR-05, FR-09, FR-10, FR-84 | Acceptance |

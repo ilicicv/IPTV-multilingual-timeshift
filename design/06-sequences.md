@@ -1,6 +1,142 @@
-# 06 Sequences and state diagrams
+# 06 State diagrams and sequences
 
-UML sequence diagrams of the key operations and state diagrams of the state-dependent behaviour. Messages are the operations and events of the APIs in `design/api/`. Solid arrows are calls or commands, dashed arrows are results and events, open arrows are network data.
+State diagrams of the state-dependent behaviour and UML sequence diagrams of the key operations.
+
+## 1. State diagrams
+
+### ST-01 Receiver state machine
+
+The receiver state is shown in three small diagrams: the main states (ST-01), the substates of PLAYING (ST-01a) and the reception state (ST-01b). The substates and the reception state are independent of each other and exist only while the main state is PLAYING. The diagrams show the main transitions with short labels; the transition table below is the complete description, with all conditions and actions.
+
+**ST-01 Main states**
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE : start (key dialog)
+    IDLE --> ZAPPING : key entered / service selected
+    ZAPPING --> ZAPPING : new channel change
+    ZAPPING --> PLAYING : first picture
+    ZAPPING --> IDLE : start error / key_invalid
+    PLAYING --> ZAPPING : channel change
+    PLAYING --> IDLE : service removed / pipeline_error / buffer empty after reconnect_failed
+    note right of PLAYING : substates ST-01a, reception ST-01b
+    note left of IDLE : Ctrl+Q exits from every state (SC-17)
+```
+
+**ST-01a Substates of PLAYING**
+
+```mermaid
+stateDiagram-v2
+    [*] --> LIVE
+    LIVE --> PAUSED : P
+    LIVE --> TIMESHIFT : R
+    PAUSED --> TIMESHIFT : P
+    PAUSED --> LIVE : L / F reaches live
+    TIMESHIFT --> PAUSED : P
+    TIMESHIFT --> LIVE : L / F reaches live / end reached
+```
+
+R and F while PAUSED move the paused position and keep PAUSED; R and F while TIMESHIFT keep TIMESHIFT. These transitions to the same state are listed only in the table.
+
+**ST-01b Reception state (while PLAYING)**
+
+```mermaid
+stateDiagram-v2
+    [*] --> RECEIVING
+    RECEIVING --> RECONNECTING : 5 s without data / 2 failed keepalives
+    RECONNECTING --> RECEIVING : restored
+    RECONNECTING --> STOPPED : 3rd attempt failed
+    STOPPED --> [*] : end of buffered content (PLAYING to IDLE)
+```
+
+RECEIVING, RECONNECTING and STOPPED are reception states inside PLAYING, not main states beside IDLE, ZAPPING and PLAYING. STOPPED lasts only while the buffered content is still played out (or paused); when its end is reached the main state changes from PLAYING to IDLE.
+
+**Transition table.** The diagrams show the main transitions; this table is complete. A command that is not listed for the current state is answered with `invalid_state` and changes nothing.
+
+| State | Event or command | Condition | Next state | Action |
+|---|---|---|---|---|
+| IDLE | `key.set` | form valid, service list available | ZAPPING | `set_seed`, start the first service |
+| IDLE | `key.set` | form valid, no service list | IDLE | `set_seed`, "Loading services...", start when the list arrives |
+| IDLE | `key.set` | form invalid | IDLE | `invalid_key_format` |
+| IDLE | service list arrives | key entered, nothing started yet | ZAPPING | start the first service |
+| IDLE | `service.*` | key `entered` or `valid` | ZAPPING | start the service |
+| IDLE | `key.request` | key `none`, `entered` or `invalid` | IDLE | allow the key dialog |
+| IDLE | `key.request` | key `valid` | IDLE | `invalid_state`, no message |
+| ZAPPING | `service.digit` | — | ZAPPING | show the digits; the start continues |
+| ZAPPING | `service.next`, `service.prev`, `service.select`, confirmed number | known service | ZAPPING | abort the start (`aborted`), start the new service |
+| ZAPPING | `first-frame` | — | PLAYING / LIVE | `service.changed`, `completed` |
+| ZAPPING | ECM authentication fails | — | IDLE | `reset`, TEARDOWN, `key_invalid`, dialog open |
+| ZAPPING | phase fails or times out | — | IDLE | close everything opened, error code; key kept (`entered` if before the ECM) |
+| PLAYING | `service.*` | — | ZAPPING | `close`, TEARDOWN, `clear_cw`, start the new service |
+| PLAYING | playing service removed from the list | — | IDLE | close, `service_unavailable` |
+| PLAYING | media pipeline fails | — | IDLE | close, `pipeline_error` |
+| PLAYING (reception STOPPED) | end of buffered content reached | — | IDLE | close, `reconnect_failed` message |
+| PLAYING | `key.request` | — | PLAYING | `invalid_state` (UI shows the notification) |
+| LIVE | `playback.toggle-pause` | — | PAUSED | `pause` |
+| LIVE | `timeshift.rewind` | — | TIMESHIFT | `seek` (combined) |
+| LIVE | `timeshift.forward` | — | LIVE | none |
+| PAUSED | `playback.toggle-pause` | — | TIMESHIFT | `resume` |
+| PAUSED | `timeshift.rewind` / `timeshift.forward` | target before live | PAUSED | `seek` |
+| PAUSED | `timeshift.forward` / `timeshift.live` | reaches live | LIVE | `go_live` |
+| TIMESHIFT | `playback.toggle-pause` | — | PAUSED | `pause` |
+| TIMESHIFT | `timeshift.rewind` / `timeshift.forward` | target before live | TIMESHIFT | `seek` |
+| TIMESHIFT | `timeshift.forward` / `timeshift.live` / end of received content | reaches live | LIVE | `go_live` |
+| RECEIVING | no data for 5 s / 2 failed keepalives | — | RECONNECTING | start restore attempts |
+| RECONNECTING | attempt succeeds | — | RECEIVING | `mark_reconnect` |
+| RECONNECTING | third attempt fails | — | STOPPED | `reconnect_failed`, 5 s notification while the buffer plays |
+| STOPPED | end of buffered content reached (at once if live) | — | IDLE | close, message until the next user action |
+| any | Ctrl+Q | — | end | SC-17 (a close request of the window is handled the same way) |
+
+### ST-02 Phases of ZAPPING
+
+```mermaid
+stateDiagram-v2
+    [*] --> CloseOld : channel change
+    CloseOld --> Setup : rtsp_url valid
+    CloseOld --> Failed : rtsp_url missing or invalid / service_unavailable
+    Setup --> WaitFirstData : SETUP and PLAY 2xx (3 s each)
+    Setup --> Failed : error or 3 s / rtsp_setup_failed
+    WaitFirstData --> WaitPSI : first-data
+    WaitFirstData --> Failed : 2 s / no_stream
+    WaitPSI --> WaitECM : PAT and PMT valid
+    WaitPSI --> Failed : 2 s / pat_pmt_timeout
+    WaitPSI --> Failed : unexpected_pat, service_mismatch, unsupported_stream
+    WaitECM --> WaitECM : malformed ECM discarded
+    WaitECM --> StartPlayer : CA_OK
+    WaitECM --> KeyInvalid : CA_INVALID_AUTH
+    WaitECM --> Failed : 2 s after the PMT, not restarted by discarded ECMs / ecm_timeout
+    StartPlayer --> WaitFirstFrame : descrambling-check ok
+    StartPlayer --> Failed : check failed or 2 s / descrambling_failed
+    StartPlayer --> Failed : media pipeline fails / pipeline_error
+    WaitFirstFrame --> [*] : first-frame, to PLAYING
+    Failed --> [*] : close, to IDLE with message
+    KeyInvalid --> [*] : reset, to IDLE with key dialog
+```
+
+A new channel change in any phase abandons the phases (`aborted`) and starts again at `CloseOld` for the new service.
+
+### ST-03 Key state
+
+```mermaid
+stateDiagram-v2
+    [*] --> none : application start
+    none --> none : key.set with invalid form
+    none --> entered : key.set with valid form, user key derived
+    entered --> verifying : a service start reaches the ECM
+    verifying --> valid : process_ecm CA_OK
+    verifying --> invalid : process_ecm CA_INVALID_AUTH (keys reset)
+    verifying --> entered : start failed before the ECM was processed (e.g. ecm_timeout)
+    invalid --> invalid : key.set with invalid form
+    invalid --> entered : key.set with valid form
+    entered --> entered : key.set with valid form (dialog opened with K)
+    valid --> [*] : application exit (keys reset)
+```
+
+In `valid` the key is kept for the whole session, also after a service start error; K does not open the key dialog in `valid`, and key entry is not possible while a service is playing. In `entered` the key is kept but not yet verified; any service start verifies it.
+
+## 2. Sequence diagrams
+
+Messages are the operations and events of the APIs in `design/api/`. Solid arrows are calls or commands, dashed arrows are results and events, open arrows are network data.
 
 Every participant is named after its layer and block, as `layer / block: module`:
 
@@ -14,8 +150,6 @@ Every participant is named after its layer and block, as `layer / block: module`
 | `PAL / A/V SDK` | Platform / PAL / OS, GStreamer behind the media pipeline adapter |
 | `PAL` | Platform / PAL / OS, separate component (Software DEMUX, CA SDK) |
 | `EXT` | Outside the receiver (simulated headend) |
-
-## 1. Sequence diagrams
 
 | ID | Diagram | Scenario |
 |---|---|---|
@@ -364,135 +498,3 @@ sequenceDiagram
         UI->>UI: message until the next user action
     end
 ```
-
-## 2. State diagrams
-
-### ST-01 Receiver state machine
-
-The receiver state is shown in three small diagrams: the main states (ST-01), the substates of PLAYING (ST-01a) and the reception state (ST-01b). The substates and the reception state are independent of each other and exist only while the main state is PLAYING. The diagrams show the main transitions with short labels; the transition table below is the complete description, with all conditions and actions.
-
-**ST-01 Main states**
-
-```mermaid
-stateDiagram-v2
-    [*] --> IDLE : start (key dialog)
-    IDLE --> ZAPPING : key entered / service selected
-    ZAPPING --> ZAPPING : new channel change
-    ZAPPING --> PLAYING : first picture
-    ZAPPING --> IDLE : start error / key_invalid
-    PLAYING --> ZAPPING : channel change
-    PLAYING --> IDLE : service removed / pipeline_error / buffer empty after reconnect_failed
-    note right of PLAYING : substates ST-01a, reception ST-01b
-    note left of IDLE : Ctrl+Q exits from every state (SC-17)
-```
-
-**ST-01a Substates of PLAYING**
-
-```mermaid
-stateDiagram-v2
-    [*] --> LIVE
-    LIVE --> PAUSED : P
-    LIVE --> TIMESHIFT : R
-    PAUSED --> TIMESHIFT : P
-    PAUSED --> LIVE : L / F reaches live
-    TIMESHIFT --> PAUSED : P
-    TIMESHIFT --> LIVE : L / F reaches live / end reached
-```
-
-R and F while PAUSED move the paused position and keep PAUSED; R and F while TIMESHIFT keep TIMESHIFT. These transitions to the same state are listed only in the table.
-
-**ST-01b Reception state (while PLAYING)**
-
-```mermaid
-stateDiagram-v2
-    [*] --> RECEIVING
-    RECEIVING --> RECONNECTING : 5 s without data / 2 failed keepalives
-    RECONNECTING --> RECEIVING : restored
-    RECONNECTING --> STOPPED : 3rd attempt failed
-    STOPPED --> [*] : end of buffered content (PLAYING to IDLE)
-```
-
-RECEIVING, RECONNECTING and STOPPED are reception states inside PLAYING, not main states beside IDLE, ZAPPING and PLAYING. STOPPED lasts only while the buffered content is still played out (or paused); when its end is reached the main state changes from PLAYING to IDLE.
-
-**Transition table.** The diagrams show the main transitions; this table is complete. A command that is not listed for the current state is answered with `invalid_state` and changes nothing.
-
-| State | Event or command | Condition | Next state | Action |
-|---|---|---|---|---|
-| IDLE | `key.set` | form valid, service list available | ZAPPING | `set_seed`, start the first service |
-| IDLE | `key.set` | form valid, no service list | IDLE | `set_seed`, "Loading services...", start when the list arrives |
-| IDLE | `key.set` | form invalid | IDLE | `invalid_key_format` |
-| IDLE | service list arrives | key entered, nothing started yet | ZAPPING | start the first service |
-| IDLE | `service.*` | key `entered` or `valid` | ZAPPING | start the service |
-| IDLE | `key.request` | key `none`, `entered` or `invalid` | IDLE | allow the key dialog |
-| IDLE | `key.request` | key `valid` | IDLE | `invalid_state`, no message |
-| ZAPPING | `service.digit` | — | ZAPPING | show the digits; the start continues |
-| ZAPPING | `service.next`, `service.prev`, `service.select`, confirmed number | known service | ZAPPING | abort the start (`aborted`), start the new service |
-| ZAPPING | `first-frame` | — | PLAYING / LIVE | `service.changed`, `completed` |
-| ZAPPING | ECM authentication fails | — | IDLE | `reset`, TEARDOWN, `key_invalid`, dialog open |
-| ZAPPING | phase fails or times out | — | IDLE | close everything opened, error code; key kept (`entered` if before the ECM) |
-| PLAYING | `service.*` | — | ZAPPING | `close`, TEARDOWN, `clear_cw`, start the new service |
-| PLAYING | playing service removed from the list | — | IDLE | close, `service_unavailable` |
-| PLAYING | media pipeline fails | — | IDLE | close, `pipeline_error` |
-| PLAYING (reception STOPPED) | end of buffered content reached | — | IDLE | close, `reconnect_failed` message |
-| PLAYING | `key.request` | — | PLAYING | `invalid_state` (UI shows the notification) |
-| LIVE | `playback.toggle-pause` | — | PAUSED | `pause` |
-| LIVE | `timeshift.rewind` | — | TIMESHIFT | `seek` (combined) |
-| LIVE | `timeshift.forward` | — | LIVE | none |
-| PAUSED | `playback.toggle-pause` | — | TIMESHIFT | `resume` |
-| PAUSED | `timeshift.rewind` / `timeshift.forward` | target before live | PAUSED | `seek` |
-| PAUSED | `timeshift.forward` / `timeshift.live` | reaches live | LIVE | `go_live` |
-| TIMESHIFT | `playback.toggle-pause` | — | PAUSED | `pause` |
-| TIMESHIFT | `timeshift.rewind` / `timeshift.forward` | target before live | TIMESHIFT | `seek` |
-| TIMESHIFT | `timeshift.forward` / `timeshift.live` / end of received content | reaches live | LIVE | `go_live` |
-| RECEIVING | no data for 5 s / 2 failed keepalives | — | RECONNECTING | start restore attempts |
-| RECONNECTING | attempt succeeds | — | RECEIVING | `mark_reconnect` |
-| RECONNECTING | third attempt fails | — | STOPPED | `reconnect_failed`, 5 s notification while the buffer plays |
-| STOPPED | end of buffered content reached (at once if live) | — | IDLE | close, message until the next user action |
-| any | Ctrl+Q | — | end | SC-17 (a close request of the window is handled the same way) |
-
-### ST-02 Phases of ZAPPING
-
-```mermaid
-stateDiagram-v2
-    [*] --> CloseOld : channel change
-    CloseOld --> Setup : rtsp_url valid
-    CloseOld --> Failed : rtsp_url missing or invalid / service_unavailable
-    Setup --> WaitFirstData : SETUP and PLAY 2xx (3 s each)
-    Setup --> Failed : error or 3 s / rtsp_setup_failed
-    WaitFirstData --> WaitPSI : first-data
-    WaitFirstData --> Failed : 2 s / no_stream
-    WaitPSI --> WaitECM : PAT and PMT valid
-    WaitPSI --> Failed : 2 s / pat_pmt_timeout
-    WaitPSI --> Failed : unexpected_pat, service_mismatch, unsupported_stream
-    WaitECM --> WaitECM : malformed ECM discarded
-    WaitECM --> StartPlayer : CA_OK
-    WaitECM --> KeyInvalid : CA_INVALID_AUTH
-    WaitECM --> Failed : 2 s after the PMT, not restarted by discarded ECMs / ecm_timeout
-    StartPlayer --> WaitFirstFrame : descrambling-check ok
-    StartPlayer --> Failed : check failed or 2 s / descrambling_failed
-    StartPlayer --> Failed : media pipeline fails / pipeline_error
-    WaitFirstFrame --> [*] : first-frame, to PLAYING
-    Failed --> [*] : close, to IDLE with message
-    KeyInvalid --> [*] : reset, to IDLE with key dialog
-```
-
-A new channel change in any phase abandons the phases (`aborted`) and starts again at `CloseOld` for the new service.
-
-### ST-03 Key state
-
-```mermaid
-stateDiagram-v2
-    [*] --> none : application start
-    none --> none : key.set with invalid form
-    none --> entered : key.set with valid form, user key derived
-    entered --> verifying : a service start reaches the ECM
-    verifying --> valid : process_ecm CA_OK
-    verifying --> invalid : process_ecm CA_INVALID_AUTH (keys reset)
-    verifying --> entered : start failed before the ECM was processed (e.g. ecm_timeout)
-    invalid --> invalid : key.set with invalid form
-    invalid --> entered : key.set with valid form
-    entered --> entered : key.set with valid form (dialog opened with K)
-    valid --> [*] : application exit (keys reset)
-```
-
-In `valid` the key is kept for the whole session, also after a service start error; K does not open the key dialog in `valid`, and key entry is not possible while a service is playing. In `entered` the key is kept but not yet verified; any service start verifies it.

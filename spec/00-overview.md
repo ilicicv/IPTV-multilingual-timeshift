@@ -19,7 +19,7 @@ Technical basis:
 - PAT and PMT are parsed from the TS by the receiver;
 - the service list and the EPG are fetched from an OTT middleware REST server.
 
-This phase produces the specification, the design and the test specification only; no production code is written. The documents also serve as a handoff archive from which the implementation can be generated later (see `HANDOFF-draft.md`).
+This phase produces the specification, the design and the test specification only; no production code is written. The documents also serve as a handoff archive from which the implementation can be generated later (see `HANDOFF.md`).
 
 ## 2. System context and boundary
 
@@ -244,9 +244,9 @@ The data, metadata and control paths are specified in `design/04-architecture.md
 | `design/04-architecture.md` | Layers, modules, interfaces, threads, buffer, states | `ARCH-xx` |
 | `design/api/*.md` | APIs (WebSocket, REST, DTV SDK, DEMUX, media pipeline, CA SDK, Media Player) and interfaces (RTSP/RTP, headend, configuration file, log format) | `ARCH-xx` |
 | `design/05-scenarios.md` | Usage and error scenarios | `SC-xx` |
-| `design/06-sequences.md` | UML sequence diagrams and state diagrams with the transition table | `SQ-xx`, `ST-xx` |
+| `design/06-sequences.md` | State diagrams with the transition table and UML sequence diagrams | `ST-xx`, `SQ-xx` |
 | `design/07-test-spec.md` | Unit, integration and acceptance tests | `T-xx` |
-| `HANDOFF-draft.md` | Working version of the handoff: reading order, conventions, what to build, implementation technology | none |
+| `HANDOFF.md` | Handoff: reading order, conventions, what to build, implementation technology | none |
 
 IDs are two-digit and stable (`US-01`, `FR-12`). A removed item keeps its ID and is marked as removed. Every `FR` is verified by at least one `T`.
 

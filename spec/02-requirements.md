@@ -38,7 +38,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | ID | Title | Requirement | Parent | Verification |
 |---|---|---|---|---|
 | FR-01 | Key dialog at start | When the receiver starts and no key has been entered in the session, the receiver shall open the key entry dialog automatically. | HLR-01 | Test |
-| FR-02 | Masked key input | While the key entry dialog is open, the receiver shall show every typed character masked and shall let the user show and hide the typed text with Tab without changing the typed value. | HLR-01 | Test |
+| FR-02 | Masked key input | While the key entry dialog is open, the receiver shall show every typed character masked. | HLR-01 | Test |
 | FR-03 | Key form check | When the user confirms a key that is not exactly 16 characters from A-Z, a-z and 0-9, the receiver shall show "Invalid key." in the dialog, keep the dialog open and not start any key verification; it shall not remove spaces or change the letter case of the typed key. | HLR-01 | Test |
 | FR-04 | Key verification indication | While the key is being verified on the ECM of a starting service, the receiver shall show "Verifying key..." and a loading indicator in place of the input field until the result of the verification is known. | HLR-01 | Test |
 | FR-05 | First service after key entry | When the user confirms a key of valid form and the service list is available, the receiver shall start the first service of the service list and verify the key on that service. | HLR-01 | Test |
@@ -52,7 +52,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 |---|---|---|---|---|
 | FR-09 | Key rejection | When the key verification on the ECM of the service fails, the receiver shall stop starting the service, record nothing, erase the key from memory, and show the open key dialog with an empty input field and "Invalid key. Please try again." in red under it. | HLR-02 | Test |
 | FR-10 | Retry after rejection | When the key has been rejected and the user confirms a new key of valid form, the receiver shall start the same service again and verify the new key on it. | HLR-02 | Test |
-| FR-11 | Closing the dialog after rejection | When the key has been rejected and the user closes the dialog, the receiver shall stay without playback, and when the user then presses K it shall open the key dialog again. | HLR-02 | Test |
+| FR-11 | Closing the dialog after rejection | When the key has been rejected and the user closes the dialog, the receiver shall stay without playback. | HLR-02 | Test |
 
 ### 2.3 Next and previous channel (HLR-03)
 
@@ -108,7 +108,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | FR-34 | Combined jumps | When the user presses R or F several times with less than 400 ms between presses, the receiver shall make one jump by the sum of the presses 400 ms after the last press, counting each press only as far as the content allows (between the oldest kept moment and the live programme). | HLR-08 | Test |
 | FR-35 | Jump limit at the oldest content | When a jump back would go beyond the oldest moment kept by the receiver, the receiver shall jump to that oldest moment. | HLR-08 | Test |
 | FR-36 | Clean picture after a jump | When the receiver makes a jump to a time t, it shall start playback at the last picture at or before t from which the picture can be decoded without artefacts. | HLR-08 | Test |
-| FR-37 | Offset display | When the user pauses, the receiver shall show the offset of the playback position from the live programme in the form -mm:ss for as long as playback is paused, and when the user makes a jump it shall show the offset for 5 s after the jump. | HLR-08 | Test |
+| FR-37 | Offset display while paused | While playback is paused, the receiver shall show the offset of the playback position from the live programme in the form -mm:ss. | HLR-08 | Test |
 
 ### 2.9 Return to live (HLR-09)
 
@@ -143,7 +143,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | FR-49 | Language list | When a service is playing and the user presses A, the receiver shall show the list of the audio languages of the service, showing an audio stream without a language tag as "Unknown". | HLR-12 | Test |
 | FR-50 | Language change | When the language list is open and the user selects a language, the receiver shall continue the sound in that language from the current playback position, also for content played from the timeshift buffer, without interrupting the picture. | HLR-12 | Test |
 | FR-51 | Default language | When a service starts and the user has not selected a language in the session, the receiver shall play the first audio stream of the service. | HLR-12 | Test |
-| FR-52 | Language preference | When a service starts after the user has selected a language in the session, the receiver shall play that language if the service offers it and otherwise the first audio stream of the service, keeping the preference for the next services; selecting an audio stream without a language tag ("Unknown") changes only the current service and does not change the preference. | HLR-12 | Test |
+| FR-52 | Language preference | When a service starts after the user has selected a language in the session, the receiver shall play that language if the service offers it and otherwise the first audio stream of the service, keeping the preference for the next services. | HLR-12 | Test |
 
 ### 2.13 Recovery from stream interruption (HLR-13)
 
@@ -172,7 +172,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | ID | Title | Requirement | Parent | Verification |
 |---|---|---|---|---|
 | FR-65 | Key map | When no panel is open and the user presses a key of the key map, the receiver shall perform the function assigned to that key. | HLR-15 | Test |
-| FR-66 | Keys in panels and the key dialog | When a panel that uses the arrow keys is open (channel list, TV guide, language list), the receiver shall use the arrow keys to move inside the panel and shall not change the channel or the volume; while the key dialog is open, only letters, digits, Backspace (deletes the last character), Tab (show or hide), Enter and Esc shall have an effect; Ctrl+Q exits the application in every state. | HLR-15 | Test |
+| FR-66 | Keys in panels | When a panel that uses the arrow keys is open (channel list, TV guide, language list), the receiver shall use the arrow keys to move inside the panel and shall not change the channel or the volume. | HLR-15 | Test |
 | FR-67 | Closing a panel | When a panel or dialog is open and the user presses Esc, or Backspace in a panel other than the key dialog, the receiver shall close it and return to the TV view. | HLR-15 | Test |
 | FR-94 | Exit | When the user presses Ctrl+Q, in any state, or the system requests to close the window, the receiver shall stop playback, delete the timeshift buffer, close the stream session, erase all keys from memory and exit. | HLR-15 | Test |
 
@@ -199,7 +199,7 @@ Message texts are those of the message catalog (section 4); keys are those of th
 
 | ID | Title | Requirement | Parent | Verification |
 |---|---|---|---|---|
-| FR-77 | Stream session | When the receiver starts a service, it shall open an RTSP session with the stream address of the service from the service list, and when it leaves the service or the application exits it shall close the session. | HLR-18 | Test |
+| FR-77 | Opening the stream session | When the receiver starts a service, it shall open an RTSP session with the stream address of the service from the service list. | HLR-18 | Test |
 | FR-78 | Time limits of a service start | When a phase of starting a service (session set-up, first stream data, PAT and PMT, ECM, descrambling check) does not finish within its time limit, the receiver shall stop the start and report the error code of that phase. | HLR-18 | Test |
 
 ### 2.19 Program information from the stream (HLR-19)
@@ -217,8 +217,8 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | FR-82 | Recording only after a verified key | When a service starts, the receiver shall start recording it in the timeshift buffer only after the key has been verified. | HLR-20 | Test |
 | FR-83 | Scrambled buffer | While a service is recorded, the receiver shall keep the content in the timeshift buffer scrambled, as received, and shall descramble it only when it is played. | HLR-20 | Test |
 | FR-84 | Descrambling check | When the key has been verified at the start of a service, the receiver shall check that the content can be descrambled, and when the check fails it shall stop the start with "The content cannot be descrambled.". | HLR-20 | Test |
-| FR-85 | Lifetime of the buffer | When the service changes or the application exits, the receiver shall delete the timeshift buffer; when the stream of the same service is restored, it shall keep it. | HLR-20 | Test |
-| FR-86 | Erasing keys | When the application exits or a key is rejected, the receiver shall erase all keys from memory, and when the service changes it shall erase the control word of the previous service. | HLR-20 | Inspection |
+| FR-85 | Deleting the buffer | When the service changes or the application exits, the receiver shall delete the timeshift buffer. | HLR-20 | Test |
+| FR-86 | Erasing all keys | When the application exits or a key is rejected, the receiver shall erase all keys from memory. | HLR-20 | Inspection |
 
 ### 2.21 Interface between the Web UI and the middleware (HLR-21)
 
@@ -246,6 +246,22 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | ID | Title | Requirement | Parent | Verification |
 |---|---|---|---|---|
 | FR-93 | Configuration at start | When the application starts, the receiver shall read the configuration file, and when the file is missing or invalid, a value is outside its allowed range, the CA SDK rejects the provisioning data, or the local HTTP port cannot be opened, it shall report the error in the log and on the standard error output and not start. | HLR-24 | Test |
+
+### 2.25 Additional functional requirements
+
+These FRs were split off from FRs that joined two behaviours; each belongs to the HLR in the Parent column.
+
+| ID | Title | Requirement | Parent | Verification |
+|---|---|---|---|---|
+| FR-95 | Showing the typed key | When the key entry dialog is open and the user presses Tab, the receiver shall switch between showing the typed text and showing it masked, without changing the typed value. | HLR-01 | Test |
+| FR-96 | Reopening the dialog after rejection | When the key has been rejected, the dialog is closed and the user presses K, the receiver shall open the key dialog again. | HLR-02 | Test |
+| FR-97 | Offset display after a jump | When the user makes a jump, the receiver shall show the offset of the playback position from the live programme in the form -mm:ss for 5 s. | HLR-08 | Test |
+| FR-98 | Audio stream without a language tag | When the user selects an audio stream without a language tag ("Unknown"), the receiver shall play it only on the current service and shall keep the previous language preference. | HLR-12 | Test |
+| FR-99 | Keys in the key dialog | While the key dialog is open, only letters, digits, Backspace (deletes the last character), Tab, Enter, Esc and Ctrl+Q shall have an effect. | HLR-15 | Test |
+| FR-100 | Closing the stream session | When the receiver leaves a service or the application exits, it shall close the RTSP session of the service. | HLR-18 | Test |
+| FR-101 | Keeping the buffer on restore | When the stream of the same service is restored after an interruption, the receiver shall keep the timeshift buffer. | HLR-20 | Test |
+| FR-102 | Erasing the control word on a service change | When the service changes, the receiver shall erase the control word of the previous service. | HLR-20 | Inspection |
+| FR-103 | Channel change time | When the user changes the channel (next, previous, channel number or channel list) while the stream and the headend work normally, the receiver shall show the first picture of the new service within 3 s of the key press. | HLR-03 | Test |
 
 ## 3. Technical requirements (TR)
 
@@ -328,6 +344,23 @@ Message texts are those of the message catalog (section 4); keys are those of th
 | ID | Title | Requirement | Parent | Category | Verification |
 |---|---|---|---|---|---|
 | TR-45 | Real-time descrambling | The CA SDK shall descramble TS packets in real time at 10 Mbit/s, so that the queue in front of it does not grow continuously. | FR-92 | Performance | Test |
+
+### 3.8 Non-functional requirements (overview)
+
+The non-functional requirements are the TRs and some HLRs and FRs; this table maps the usual categories to them.
+
+| Category | Requirements |
+|---|---|
+| Performance | TR-04 (total bitrate), TR-45 (real-time descrambling), FR-92 (playback within the stream limits) |
+| Time limits | FR-103 (channel change within 3 s), TR-17 (time limits of the phases), TR-16 (session keepalive), TR-36 (combined jumps, 400 ms) |
+| Security | TR-20 to TR-25 (user key derivation, ECM processing, descrambling, descrambling check, key storage, UI channel protection) |
+| Reliability and robustness | HLR-13, FR-53 to FR-60 (stream interruption, reconnect, packet loss), FR-90 (lost UI connection) |
+| Resources | TR-29 (timeshift buffer, 2.4 GB), TR-43 (memory) |
+| Environment and platform | HLR-22, TR-26 (software layers), TR-27 (process and window), TR-42 (platform software) |
+| Portability and maintainability | HLR-22 (platform dependencies behind defined interfaces), TR-26; platform adaptation in `design/04-architecture.md`, section 7 |
+| Usability | TR-41 (user interface language), message catalog (section 4), FR-62 (duration of error messages), FR-64 (keys without meaning) |
+| Configurability | HLR-24, TR-44 (configuration file) |
+| Error handling | TR-18 (error codes), message catalog (section 4) |
 
 ## 4. Message catalog
 
