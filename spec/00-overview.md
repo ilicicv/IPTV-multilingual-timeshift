@@ -19,7 +19,7 @@ Technical basis:
 - PAT and PMT are parsed from the TS by the receiver;
 - the service list and the EPG are fetched from an OTT middleware REST server.
 
-This phase produces the specification, the design and the test specification only; no production code is written. The documents also serve as a handoff archive from which the implementation can be generated later (see `HANDOFF.md`).
+This phase produces the specification, the design and the test specification only; no production code is written. The documents also serve as a handoff archive from which the implementation can be generated later (see `HANDOFF-draft.md`).
 
 ## 2. System context and boundary
 
@@ -194,6 +194,7 @@ The data, metadata and control paths are specified in `design/04-architecture.md
 - **Provisioning:** the Subscriber ID, the per-subscriber salt and the KDF parameters are in the receiver configuration. The seed is operator-assigned: 16 characters, A-Z, a-z and 0-9.
 - **Security:** the UI channel is bound to 127.0.0.1 and protected by a session token and an Origin check. Content protection is the simplified **ECM-lite** model with **DVB-CISSA-style** scrambling. It is not a production-grade content-protection system. Known limitations: up to 15 bytes at the end of every TS payload stay clear; the IV is fixed; the control word is constant for the whole stream of a service; there is no per-packet authentication.
 - **User interface:** English only; preferences (audio language, volume) last only for the session.
+- **Limitation:** the structure of a service (its PMT) is taken once at the start; changes during playback (e.g. an added or removed audio language) are logged and ignored.
 
 ## 8. Glossary
 

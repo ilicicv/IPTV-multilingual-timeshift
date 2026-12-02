@@ -14,7 +14,7 @@ The CA SDK holds the user key and the control word and performs all cryptography
 
 - In-process function calls; every operation returns one result code.
 - `set_seed` runs on a **worker thread** (Argon2id takes tens of milliseconds); `init`, `process_ecm`, `clear_cw` and `reset` run on the **control thread**; `descramble` runs on the **feeding thread**.
-- The control word is shared between the control thread and the feeding thread only by ordering: it is set before feeding starts and cleared only after the feeding thread has stopped.
+- The control word is shared between the control thread and the feeding thread without a lock, only by ordering: `process_ecm` writes it only when none is cached (before the Media Player and its feeding thread are started); during a restore it only compares; `clear_cw` and `reset` are called only after the feeding thread has stopped (`04-architecture.md`, section 4, rule 3).
 
 ## 3. Operations
 
@@ -35,7 +35,7 @@ The CA SDK holds the user key and the control word and performs all cryptography
 | `process_ecm` | Parses the ECM (layout in the headend interface, ARCH-26); decrypts the control word with AES-128-GCM, the user key, the nonce of the ECM and the AAD; on a successful authentication caches the 16-byte control word for the service. A malformed ECM gives `CA_INVALID_DATA`; a failed authentication gives `CA_INVALID_AUTH`. When a control word is already cached for the service (restore attempt), the decrypted control word is compared with it: equal gives `CA_OK`, different gives `CA_CW_CHANGED` and the cached control word is kept. |
 | `descramble` | For every packet with `transport_scrambling_control` 10 or 11: AES-128-CBC with the control word and the fixed IV 00112233445566778899AABBCCDDEEFF, restarted in every packet, over the full 16-byte blocks of the payload after the TS header and adaptation field; the remaining bytes stay as they are; `transport_scrambling_control` is set to 00. Packets with 00 are left unchanged. |
 | `clear_cw` | Overwrites the control word with zeros. |
-| `reset` | Overwrites the user key and the control word with zeros. |
+| `reset` | Overwrites the user key and the control word with zeros. The values of `init` (Subscriber ID, salt, Argon2id parameters) are kept: `init` is called only once at start, and `set_seed` can be called again after `reset` (retry after `key_invalid`). |
 
 ## 4. Events
 

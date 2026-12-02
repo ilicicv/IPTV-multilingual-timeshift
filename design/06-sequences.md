@@ -90,6 +90,7 @@ sequenceDiagram
     participant MP as AL / Media Player
     participant IN as PAL / DTV SDK: IP input
     participant DMX as PAL: Software DEMUX
+    participant CAC as AL / DTV MW: CA control
     participant CA as PAL: CA SDK
     participant MPA as PAL / A/V SDK: Media pipeline
     participant HE as EXT: Streaming server
@@ -102,7 +103,8 @@ sequenceDiagram
         ZAP->>DMX: live_channel_close (all)
         ZAP->>IN: input_close
         ZAP->>RTSP: teardown
-        ZAP->>CA: clear_cw (through CA control)
+        ZAP->>CAC: clear the control word
+        CAC->>CA: clear_cw()
     end
     ZAP-->>API: playback.state-changed(ZAPPING)
     ZAP->>RTSP: setup(rtsp_url)
@@ -176,13 +178,13 @@ sequenceDiagram
     DMX-->>CAC: section (ECM, within 2 s of the PMT)
     CAC->>CA: process_ecm(ECM, service_id)
     alt CA_OK
-        CA-->>CAC: control word cached
+        CA-->>CAC: CA_OK (control word cached in the CA SDK)
         CAC-->>ZAP: control word ready, key valid
     else CA_INVALID_DATA
-        CA-->>CAC: malformed ECM
+        CA-->>CAC: CA_INVALID_DATA (malformed ECM)
         CAC->>CAC: discard, wait for the next repetition (ecm_timeout after 2 s)
     else CA_INVALID_AUTH
-        CA-->>CAC: authentication failed
+        CA-->>CAC: CA_INVALID_AUTH (GCM authentication failed)
         CAC-->>ZAP: key invalid (SQ-04)
     end
     Note over DMX,PSI: Later PMT repetitions are only checked by version_number, a change is logged
@@ -319,6 +321,7 @@ sequenceDiagram
     participant MP as AL / Media Player
     participant IN as PAL / DTV SDK: IP input
     participant DMX as PAL: Software DEMUX
+    participant CAC as AL / DTV MW: CA control
     participant CA as PAL: CA SDK
     participant HE as EXT: Streaming server
 
@@ -337,7 +340,10 @@ sequenceDiagram
         HE-)IN: RTP
         IN-->>ZAP: first-data
         ZAP->>ZAP: PAT and PMT with the same PIDs (SQ-03)
-        ZAP->>CA: process_ecm through CA control: same control word (CA_OK), not CA_CW_CHANGED
+        ZAP->>CAC: check the ECM of the restored stream
+        CAC->>CA: process_ecm(ECM, service_id)
+        CA-->>CAC: CA_OK (same control word), not CA_CW_CHANGED
+        CAC-->>ZAP: control word unchanged
     end
     alt restore succeeded
         ZAP->>MP: mark_reconnect()
@@ -363,40 +369,52 @@ sequenceDiagram
 
 ### ST-01 Receiver state machine
 
+The receiver state is shown in three small diagrams: the main states (ST-01), the substates of PLAYING (ST-01a) and the reception state (ST-01b). The substates and the reception state are independent of each other and exist only while the main state is PLAYING. The diagrams show the main transitions with short labels; the transition table below is the complete description, with all conditions and actions.
+
+**ST-01 Main states**
+
 ```mermaid
 stateDiagram-v2
-    [*] --> IDLE : application start (key dialog opens)
-
-    IDLE --> ZAPPING : key confirmed and service list available / service selected with a verified key
-    ZAPPING --> ZAPPING : another channel change (start in progress abandoned)
-    ZAPPING --> PLAYING : first picture of the service
-    ZAPPING --> IDLE : key_invalid (dialog open) / start error or time limit
+    [*] --> IDLE : start (key dialog)
+    IDLE --> ZAPPING : key entered / service selected
+    ZAPPING --> ZAPPING : new channel change
+    ZAPPING --> PLAYING : first picture
+    ZAPPING --> IDLE : start error / key_invalid
     PLAYING --> ZAPPING : channel change
-    PLAYING --> IDLE : service removed from the list / reception STOPPED and end of buffered content / pipeline_error
-
-    state PLAYING {
-        [*] --> LIVE
-        LIVE --> PAUSED : P
-        LIVE --> TIMESHIFT : R
-        PAUSED --> TIMESHIFT : P (resume)
-        PAUSED --> PAUSED : R / F (position moves)
-        PAUSED --> LIVE : L / F reaches live
-        TIMESHIFT --> PAUSED : P
-        TIMESHIFT --> TIMESHIFT : R / F
-        TIMESHIFT --> LIVE : L / F or playback reaches live
-        --
-        [*] --> RECEIVING
-        RECEIVING --> RECONNECTING : 5 s without data / 2 failed keepalives
-        RECONNECTING --> RECEIVING : stream restored
-        RECONNECTING --> STOPPED : third attempt failed
-    }
-
-    IDLE --> [*] : application exit
-    ZAPPING --> [*] : application exit
-    PLAYING --> [*] : application exit
+    PLAYING --> IDLE : service removed / pipeline_error / buffer empty after reconnect_failed
+    note right of PLAYING : substates ST-01a, reception ST-01b
+    note left of IDLE : Ctrl+Q exits from every state (SC-17)
 ```
 
-**Transition table.** A command that is not listed for the current state is answered with `invalid_state` and changes nothing.
+**ST-01a Substates of PLAYING**
+
+```mermaid
+stateDiagram-v2
+    [*] --> LIVE
+    LIVE --> PAUSED : P
+    LIVE --> TIMESHIFT : R
+    PAUSED --> TIMESHIFT : P
+    PAUSED --> LIVE : L / F reaches live
+    TIMESHIFT --> PAUSED : P
+    TIMESHIFT --> LIVE : L / F reaches live / end reached
+```
+
+R and F while PAUSED move the paused position and keep PAUSED; R and F while TIMESHIFT keep TIMESHIFT. These transitions to the same state are listed only in the table.
+
+**ST-01b Reception state (while PLAYING)**
+
+```mermaid
+stateDiagram-v2
+    [*] --> RECEIVING
+    RECEIVING --> RECONNECTING : 5 s without data / 2 failed keepalives
+    RECONNECTING --> RECEIVING : restored
+    RECONNECTING --> STOPPED : 3rd attempt failed
+    STOPPED --> [*] : end of buffered content (PLAYING to IDLE)
+```
+
+RECEIVING, RECONNECTING and STOPPED are reception states inside PLAYING, not main states beside IDLE, ZAPPING and PLAYING. STOPPED lasts only while the buffered content is still played out (or paused); when its end is reached the main state changes from PLAYING to IDLE.
+
+**Transition table.** The diagrams show the main transitions; this table is complete. A command that is not listed for the current state is answered with `invalid_state` and changes nothing.
 
 | State | Event or command | Condition | Next state | Action |
 |---|---|---|---|---|
@@ -415,7 +433,7 @@ stateDiagram-v2
 | PLAYING | `service.*` | — | ZAPPING | `close`, TEARDOWN, `clear_cw`, start the new service |
 | PLAYING | playing service removed from the list | — | IDLE | close, `service_unavailable` |
 | PLAYING | media pipeline fails | — | IDLE | close, `pipeline_error` |
-| PLAYING | reception STOPPED | end of buffered content reached | IDLE | close, `reconnect_failed` message |
+| PLAYING (reception STOPPED) | end of buffered content reached | — | IDLE | close, `reconnect_failed` message |
 | PLAYING | `key.request` | — | PLAYING | `invalid_state` (UI shows the notification) |
 | LIVE | `playback.toggle-pause` | — | PAUSED | `pause` |
 | LIVE | `timeshift.rewind` | — | TIMESHIFT | `seek` (combined) |
@@ -430,7 +448,7 @@ stateDiagram-v2
 | RECONNECTING | attempt succeeds | — | RECEIVING | `mark_reconnect` |
 | RECONNECTING | third attempt fails | — | STOPPED | `reconnect_failed`, 5 s notification while the buffer plays |
 | STOPPED | end of buffered content reached (at once if live) | — | IDLE | close, message until the next user action |
-| any | application exit | — | end | SC-17 |
+| any | Ctrl+Q | — | end | SC-17 (a close request of the window is handled the same way) |
 
 ### ST-02 Phases of ZAPPING
 
@@ -449,7 +467,7 @@ stateDiagram-v2
     WaitECM --> WaitECM : malformed ECM discarded
     WaitECM --> StartPlayer : CA_OK
     WaitECM --> KeyInvalid : CA_INVALID_AUTH
-    WaitECM --> Failed : 2 s / ecm_timeout
+    WaitECM --> Failed : 2 s after the PMT, not restarted by discarded ECMs / ecm_timeout
     StartPlayer --> WaitFirstFrame : descrambling-check ok
     StartPlayer --> Failed : check failed or 2 s / descrambling_failed
     StartPlayer --> Failed : media pipeline fails / pipeline_error

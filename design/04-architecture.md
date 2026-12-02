@@ -109,7 +109,7 @@ flowchart TB
     IN -- "live input" --> DMX
     DMX -. "sections" .-> PSI
     DMX -. "ECM" .-> CAC
-    DMX -. "record channel" .-> BUF
+    DMX -. "append (packet group)" .-> TP
     PSI -.-> ZAP
     CAC --> CA
     CAC -.-> ZAP
@@ -206,7 +206,7 @@ Status: **Implemented** = designed in this project; **Third-party** = used as is
 |---|---|
 | Layer | Middleware / AL, DTV Middleware |
 | Status | Implemented |
-| Responsibility | RTSP 1.0 session with OPTIONS, SETUP, PLAY and TEARDOWN: opens the `rtsp_url` unchanged, chooses the UDP client ports, sends `X-Subscriber-Id`, applies 3 s per request, sends keepalive OPTIONS at half the session timeout (30 s by default). It owns the reception state (RECEIVING, RECONNECTING): it detects an interruption after 5 s without packet groups from the DTV SDK or after two failed keepalives, and makes at most 3 restore attempts (TEARDOWN best effort, wait 1, 2, 4 s, SETUP and PLAY, then the start checks of ARCH-05). It measures the 2 s for the first packet group after PLAY. After the third failed attempt the reception state becomes STOPPED. A restore attempt also fails when the first ECM gives another control word than the one in use (reported by ARCH-08). |
+| Responsibility | RTSP 1.0 session with OPTIONS, SETUP, PLAY and TEARDOWN: opens the `rtsp_url` unchanged, chooses the UDP client ports, sends `X-Subscriber-Id`, applies 3 s per request, sends keepalive OPTIONS at half the session timeout, or every 30 s by default when the server gives no timeout. It owns the reception state (RECEIVING, RECONNECTING): it detects an interruption after 5 s without packet groups from the DTV SDK or after two failed keepalives, and makes at most 3 restore attempts (TEARDOWN best effort, wait 1, 2, 4 s, SETUP and PLAY, then the start checks of ARCH-05). It measures the 2 s for the first packet group after PLAY. After the third failed attempt the reception state becomes STOPPED. A restore attempt also fails when the first ECM gives another control word than the one in use (reported by ARCH-08). |
 | Provides | Session open, close and events "session ready", "stream interrupted", "restored", "restore failed". |
 | Uses | ARCH-21 RTSP / RTP interface; `first-data` and `stream-activity` from ARCH-12. |
 | Thread | Control thread (non-blocking TCP). |
@@ -222,13 +222,42 @@ Status: **Implemented** = designed in this project; **Third-party** = used as is
 | Uses | Sections from the live input of ARCH-13. |
 | Thread | Control thread. |
 
+#### How ARCH-07 parses the PAT and the PMT
+
+The software DEMUX (ARCH-13) delivers each table as one complete section with a valid CRC32 and `current_next_indicator` = 1. The PSI parser then works through the section as follows.
+
+**PAT (PID 0x0000)**
+
+1. Check that the section is a PAT (`table_id` 0x00) and is a single section; otherwise discard it and wait for the next repetition.
+2. Walk the program loop from after the section header up to the CRC: every entry gives a `program_number` and a PID.
+3. Skip the entry with `program_number` 0 (it points to network information, not to a service).
+4. Count the remaining entries: if there is not exactly one program, report `unexpected_pat`.
+5. Compare its `program_number` with the `service_id` of the requested service: if they differ, report `service_mismatch`.
+6. Take the PID of that entry as the PMT PID and hand it to the Zapper, which opens a section filter on it in the DEMUX.
+
+**PMT (PMT PID)**
+
+1. Check that the section is a PMT (`table_id` 0x02), is a single section and has the same `program_number` as the PAT; store its `version_number`.
+2. Read the `PCR_PID`.
+3. Walk the program descriptors (their total length is given in the section): for every descriptor read its tag and length; for the CA descriptor (tag 0x09) check that the CA system is 0xF123 and take the CA_PID (the PID of the ECM); skip all other descriptors by their length.
+4. Walk the elementary stream loop up to the CRC: every entry gives a stream type, a PID and the length of its descriptors.
+   - Stream type 0x1B (H.264 video): the first one becomes the video PID.
+   - Stream type 0x0F (AAC audio): add it to the audio list; in its descriptors look for the language descriptor (tag 0x0A) and take the first three-letter language code; without it the language is `und` ("Unknown").
+   - Any other stream type: ignore it and skip its descriptors.
+5. If there is no video stream, no audio stream or no valid CA descriptor, report `unsupported_stream`.
+6. Hand the result to the Zapper: video PID, audio PIDs with languages, CA_PID, PCR_PID. The Zapper chooses the audio PID and CA control opens the ECM section filter on the CA_PID.
+
+**Later repetitions:** the PAT and the PMT keep arriving every 500 ms; the parser only compares the `version_number` of the PMT and logs a change (the PMT is static for the service).
+
+**Robustness:** every length read from the section is checked against the end of the section; a length that points beyond it makes the section invalid, it is discarded and the receiver waits for the next repetition.
+
 ### ARCH-08 CA control
 
 | | |
 |---|---|
 | Layer | Middleware / AL, DTV Middleware |
 | Status | Implemented |
-| Responsibility | Connects the receiver logic with the CA SDK. It checks the form of a confirmed key (exactly 16 characters from A-Z, a-z, 0-9; otherwise `invalid_key_format`, without Argon2id) and then calls `set_seed` on a worker thread; opens the section filter on the CA_PID; passes every ECM section (`table_id` 0x80) to `process_ecm` without interpreting it; maps the results: `CA_OK` = control word ready, `CA_INVALID_AUTH` = `key_invalid`, `CA_INVALID_DATA` = ECM discarded until the next repetition. After the control word is obtained it only checks repetitions (a different `crypto_period_id` is logged and ignored). It calls `clear_cw` on a service change and `reset` on `key_invalid` and at exit. During a restore attempt the first ECM is processed again: `CA_OK` (same control word) lets the attempt continue, `CA_CW_CHANGED` makes it fail. `set_seed` returning `CA_ERROR` gives `internal_error` (dialog stays open). |
+| Responsibility | Connects the receiver logic with the CA SDK. It checks the form of a confirmed key (exactly 16 characters from A-Z, a-z, 0-9; otherwise `invalid_key_format`, without Argon2id) and then calls `set_seed` on a worker thread; opens the section filter on the CA_PID; passes every ECM section (`table_id` 0x80) to `process_ecm` without interpreting it; maps the results: `CA_OK` = control word ready, `CA_INVALID_AUTH` = `key_invalid`, `CA_INVALID_DATA` = ECM discarded until the next repetition. After the control word is obtained it only checks repetitions (a different `crypto_period_id` is logged and ignored). It calls `clear_cw` on a service change and `reset` on `key_invalid` and at exit. During a restore attempt the first ECM is processed again: `CA_OK` (same control word) lets the attempt continue, `CA_CW_CHANGED` makes it fail. `set_seed` returning `CA_ERROR` gives `internal_error` (dialog stays open). `reset` erases the user key and the control word (`key_invalid`, exit); `clear_cw` erases only the control word (service change, failed start, service removed, end after `reconnect_failed`). |
 | Provides | Events "control word ready", "key invalid". |
 | Uses | ARCH-24 CA SDK API. |
 | Thread | Control thread; `set_seed` on a worker thread. |
@@ -305,7 +334,7 @@ Status: **Implemented** = designed in this project; **Third-party** = used as is
 |---|---|
 | Layer | Platform / PAL / OS |
 | Status | Implemented (software equivalent of a vendor CA SDK) |
-| Responsibility | Holds the user key and the control word and does all cryptography. `init` (Subscriber ID, salt, Argon2id parameters); `set_seed` (Argon2id: 19 MiB, 2 iterations, parallelism 1, 16-byte output); `process_ecm` (AES-128-GCM decryption of the ECM with the user key, control word cached for the service); `descramble` (AES-128-CBC per TS packet following DVB-CISSA, fixed IV, full 16-byte blocks of the payload, remainder clear, `transport_scrambling_control` set to 00); `clear_cw`; `reset` (overwrites the key memory with zeros). Results: `CA_OK`, `CA_INVALID_AUTH`, `CA_NO_KEY`, `CA_INVALID_DATA`, `CA_ERROR`. It knows nothing about the UI, RTSP, the buffer or GStreamer. |
+| Responsibility | Holds the user key and the control word and does all cryptography. `init` (Subscriber ID, salt, Argon2id parameters); `set_seed` (Argon2id: 19 MiB, 2 iterations, parallelism 1, 16-byte output); `process_ecm` (AES-128-GCM decryption of the ECM with the user key, control word cached for the service); `descramble` (AES-128-CBC per TS packet following DVB-CISSA, fixed IV, full 16-byte blocks of the payload, remainder clear, `transport_scrambling_control` set to 00); `clear_cw`; `reset` (overwrites the key memory with zeros). Results: `CA_OK`, `CA_CW_CHANGED`, `CA_INVALID_AUTH`, `CA_NO_KEY`, `CA_INVALID_DATA`, `CA_ERROR`. It knows nothing about the UI, RTSP, the buffer or GStreamer. |
 | Provides | ARCH-24 CA SDK API, reached through the CA interface of the DTV SDK. |
 | Uses | OpenSSL 3.2+ (or OpenSSL with libargon2). |
 | Thread | `set_seed` on a worker thread; `process_ecm`, `clear_cw`, `reset` on the control thread; `descramble` on the feeding thread (see ARCH-16 for the ordering rule). |
@@ -328,6 +357,15 @@ flowchart LR
     VD -- "9 frames" --> VL["Video layer of the window (GPU)"]
     AD -- "9 samples" --> SPK["Audio output"]
 ```
+
+| Step | Standard | Data type |
+|---|---|---|
+| 1 | RTP over UDP (RFC 3550, payload type 33) | Datagrams of 7 × 188 B TS packets (1316 B payload) |
+| 2–3 | MPEG-TS (ISO/IEC 13818-1) | Groups of scrambled 188 B TS packets with arrival time |
+| 4–5 | MPEG-TS | Scrambled TS packets read from the buffer |
+| 6–7 | AES-128-CBC, DVB-CISSA style | Clear TS packets (`transport_scrambling_control` 00) |
+| 8 | PES (ISO/IEC 13818-1) | H.264 elementary stream (Annex B) and AAC elementary stream (ADTS) with PTS/DTS |
+| 9 | — | Decoded video frames (YUV) and audio samples (PCM) |
 
 The buffer decouples the producer (receive thread, steps 1-3) from the consumer (feeding thread, steps 4-8); the media pipeline sets the pace of the consumer with need-data and enough-data. One software DEMUX serves both sides: its live input fills the buffer, its playback input feeds the decoders. Treatment of the content in the buffer: the stream is stored **scrambled**, exactly as received (step 3); it is descrambled **only on read**, in the consumer (steps 5-6), so clear content never enters the buffer; recording starts only after the key has been verified on the ECM, and keys are never stored in the buffer.
 
@@ -399,7 +437,7 @@ Rules:
 
 1. The receiver state is changed only on the control thread; no other thread changes it directly, so the state machine needs no locks and events are processed in order.
 2. The timeshift buffer and its index are the only data structure shared between threads; every access is synchronised by one mutex. Under the lock only one packet group is appended or copied, or the index is read; descrambling, I/O and calls to the media pipeline are never done under the lock.
-3. The control word is shared between the control thread (`process_ecm`, `clear_cw`) and the feeding thread (`descramble`) only by ordering: it is set before recording and feeding start, and cleared only after the feeding thread of the previous service has stopped (`close` of the Media Player before `clear_cw`).
+3. The control word is shared between the control thread (`process_ecm`, `clear_cw`, `reset`) and the feeding thread (`descramble`) without a lock, only by ordering, which the DTV Middleware guarantees: (a) `process_ecm` writes the control word only when none is cached, which is only during ZAPPING, before `open` of the Media Player, so before the feeding thread exists; (b) during a restore, `process_ecm` only compares the new control word with the cached one and never changes it (`CA_CW_CHANGED` keeps the old one); (c) `clear_cw` and `reset` are called only after `close` of the Media Player has returned, that is after the feeding thread has stopped (channel change, end after `reconnect_failed`, exit); `key_invalid` happens before `open`, when no feeding thread runs. So the control word never changes while `descramble` can use it. The order `close` of the Media Player first, then `clear_cw` or `reset`, applies on every path: channel change (SC-03, SC-04), failed start after `open` (`descrambling_failed`, `pipeline_error`, SC-05), media pipeline failure during playback, service removed (SC-15), end of playback after `reconnect_failed` (SC-13) and exit (SC-17). `reset` erases the user key **and** the control word (used at `key_invalid` and at exit); `clear_cw` erases only the control word (used on every other path, so the entered key stays valid).
 4. Callbacks of the DTV SDK, the DEMUX and GStreamer never block and never read the buffer or descramble.
 
 ## 5. Receiver state machine (ARCH-18)

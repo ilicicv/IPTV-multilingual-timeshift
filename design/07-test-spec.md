@@ -26,7 +26,7 @@ When the tests are executed, each result is recorded in a separate test report a
 
 ## 2. Tests
 
-Every test verifies one FR. **Preconditions and input data** give the starting state and the test data (configuration, headend scenario, test media), **Steps** the actions of the tester or the test script in order, **Expected output** the measurable result. **Level**: Unit (one module tested alone), Integration (several modules together or with the headend, often driven by the scripted WebSocket client), Acceptance (user scenario in the target environment).
+Every test verifies one FR and has its number (T-xx verifies FR-xx); therefore T-94 (exit, FR-94) is placed under HLR-15 with the other keyboard tests, and T-95 is the demonstration in section 3. **Preconditions and input data** give the starting state and the test data (configuration, headend scenario, test media), **Steps** the actions of the tester or the test script in order, **Expected output** the measurable result. **Level**: Unit (one module tested alone), Integration (several modules together or with the headend, often driven by the scripted WebSocket client), Acceptance (user scenario in the target environment).
 
 ### HLR-01 Key entry
 
@@ -195,14 +195,14 @@ Every test verifies one FR. **Preconditions and input data** give the starting s
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
 | T-77 | Stream session | PRE-A | 1. Start S1 with the correct key.<br/>2. Change to S2.<br/>3. Press Ctrl+Q.<br/>4. Start again, repeat steps 1 and 2, then close the window with Alt+F4. | Headend log: SETUP and PLAY for S1 with the `rtsp_url` of the list unchanged; TEARDOWN S1; SETUP and PLAY S2; TEARDOWN at exit, both for Ctrl+Q and for Alt+F4; the receiver log shows `EXIT` with the trigger and `CA_OP op=reset`. | FR-77 | Integration |
-| T-78 | Time limits of a service start | PRE-B; one headend fault per run | Runs: SETUP delayed 4 s; no RTP; no PAT; no ECM; video start packet withheld. | Errors at 3 s, 2 s, 2 s, 2 s, 2 s (± 0.2 s) with `rtsp_setup_failed`, `no_stream`, `pat_pmt_timeout`, `ecm_timeout`, `descrambling_failed`. | FR-78 | Integration |
+| T-78 | Time limits of a service start | PRE-B; one headend fault per run | Runs: SETUP delayed 4 s; no RTP; no PAT; no ECM; only malformed ECM sections (wrong length) every 500 ms; video start packet withheld. | Errors at 3 s, 2 s, 2 s, 2 s, 2 s, 2 s (± 0.2 s) with `rtsp_setup_failed`, `no_stream`, `pat_pmt_timeout`, `ecm_timeout`, `ecm_timeout` (measured from the PMT, not restarted by the discarded ECMs), `descrambling_failed`. | FR-78 | Integration |
 
 ### HLR-19 Program information from the stream
 
 | ID | Title | Preconditions and input data | Steps | Expected output | FR | Level |
 |---|---|---|---|---|---|---|
 | T-79 | Requested service check | PRE-B; S2 faults per run | Runs: PAT with two programs; `program_number` 999. | "Invalid stream content."; codes `unexpected_pat` and `service_mismatch` in the log. | FR-79 | Integration |
-| T-80 | Service components | PRE-B; S2 faults per run | Runs: PMT without video; without audio; CA_system_ID 0x1234. | "Invalid stream content."; code `unsupported_stream`. | FR-80 | Integration |
+| T-80 | Service components | PRE-B; S2 faults per run | Runs: PMT without video; without audio; without CA descriptor; CA_system_ID 0x1234. | Every run: "Invalid stream content."; code `unsupported_stream`. A CA_PID on which no ECM arrives is covered by T-78 (`ecm_timeout`). | FR-80 | Integration |
 | T-81 | Static program information | PRE-B | 1. Headend sends a PMT with a new `version_number` and an added audio stream. | The language list and playback are unchanged; the change is logged. | FR-81 | Integration |
 
 ### HLR-20 Content protection and treatment of buffered content

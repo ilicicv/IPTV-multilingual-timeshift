@@ -62,7 +62,7 @@ The Media Player uses the DEMUX API (ARCH-29, playback input), the media pipelin
 | Loss marker reached | Push the next data into the DEMUX with the `discont` flag; no flush. |
 | Reconnect marker reached | Flush the DEMUX playback input and the pipeline once (`all`), then continue with the data after the marker. |
 | Position overwritten (older than the oldest kept data) | Move to the oldest random access point, keep the substate (paused stays paused), send `position`. No message to the user. |
-| End of the received content reached | During reception: the substate becomes LIVE. While no data arrives (stream interruption): send `end-of-buffer` and wait for new data. |
+| End of the received content reached | During reception: the substate becomes LIVE. While no data arrives (stream interruption): send `end-of-buffer`, set the substate to LIVE (position at the end of the buffer, the last picture stays on screen) and wait for new data; if reception becomes STOPPED, the DTV Middleware closes the Media Player. |
 
 ## 4. Events
 

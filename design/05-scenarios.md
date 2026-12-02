@@ -162,7 +162,7 @@ Each scenario (SC) is a use case: one user goal or one trigger, described as a c
 | PAT | More than one program | `unexpected_pat` | Invalid stream content. |
 | PAT | `program_number` ≠ `service_id` | `service_mismatch` | Invalid stream content. |
 | PMT | No H.264 video, no AAC audio, or no CA descriptor with 0xF123 | `unsupported_stream` | Invalid stream content. |
-| ECM | No valid ECM within 2 s after the PMT (malformed ECMs are discarded) | `ecm_timeout` | The service is currently unavailable. |
+| ECM | No valid ECM within 2 s after the reception of the PMT; malformed ECMs are discarded and do not restart the 2 s | `ecm_timeout` | The service is currently unavailable. |
 | ECM | Authentication fails | `key_invalid` | SC-02 |
 | Descrambling check | Check fails or no video start packet within 2 s, e.g. content scrambled with another control word | `descrambling_failed` | The content cannot be descrambled. |
 
@@ -235,8 +235,8 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 | A2 | Target before the oldest kept moment | Jump to the oldest random access point. |
 | A3 | Target reaches live | As `go_live`: LIVE, "LIVE" shown (also when paused: playback starts). |
 | A4 | Paused | The paused position moves and the picture at the new position is shown; stays PAUSED (unless A3). |
-| A6 | F at live followed by R within 400 ms | The running total is clamped at every press: F at live adds 0, so the result is a jump of -10 s. |
 | A5 | R or F in IDLE or ZAPPING | `invalid_state`; no message. |
+| A6 | F at live followed by R within 400 ms | The running total is clamped at every press: F at live adds 0, so the result is a jump of -10 s. |
 
 ---
 
@@ -356,7 +356,7 @@ A media pipeline failure during playback (`pipeline_error`) is handled the same 
 **Main flow**
 
 1. RTSP client: RECEIVING → RECONNECTING; `reception.state-changed`.
-2. Media Player keeps playing buffered content if paused or behind live. When it is live or reaches the end of the received content, it sends `end-of-buffer` and the Web UI shows "Reconnecting..." with a loading indicator.
+2. Media Player keeps playing buffered content if paused or behind live. When it is live or reaches the end of the received content, it sends `end-of-buffer` and waits there for new data (substate LIVE, the last picture stays on screen); the Web UI shows "Reconnecting..." with a loading indicator.
 3. Restore attempt n (n = 1, 2, 3): TEARDOWN (best effort), wait 1 s, 2 s or 4 s, SETUP and PLAY, first data, PAT and PMT with the same PIDs as at the start, ECM with the same control word (`process_ecm` → `CA_OK`).
 4. On success: Zapper calls Media Player `mark_reconnect` and reception continues into the same buffer; RECONNECTING → RECEIVING; the message disappears; no info banner.
 5. When playback crosses the reconnect marker, the Media Player flushes the DEMUX playback input and the pipeline once.

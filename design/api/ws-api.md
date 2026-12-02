@@ -82,7 +82,7 @@ Only keys that request a receiver action send a command. Exit (Ctrl+Q) is not a 
 | `key.state-changed` | The key state changed. | `state`: `none`, `entered`, `verifying`, `valid`, `invalid` |
 | `reception.state-changed` | Reception state changed, and when the user reaches the end of the buffered content during an interruption. | `state`: `RECEIVING`, `RECONNECTING`, `STOPPED`; `show_reconnecting`: true when the "Reconnecting..." message is to be shown |
 | `epg.changed` | New EPG data is available. | `date` |
-| `service.list-status` | The service list is loading or unavailable. | `status`: `loading`, `unavailable`, `available` |
+| `service.list-status` | The service list is loading or unavailable. | `status`: `loading` while the first download is in progress (until its response or its time limit), `unavailable` after a failed or empty download while no list exists (also during the retries), `available` as soon as a list with at least one service is valid |
 | `error` | A failure during operation (not the answer to a command). | `error_code` |
 
 ## 6. State snapshot (`state.get`)

@@ -50,7 +50,7 @@ The receiver log is the evidence for most tests in `design/07-test-spec.md`. Thi
 | MP | `MP_OP` | `op`, `result`, `offset_s` | Every Media Player operation (`open`, `pause`, `resume`, `seek`, `go_live`, `select_audio`, `close`, `mark_reconnect`). |
 | MP | `RECORD` | `first=1` | First `append` after `open`. |
 | MP | `FLUSH` | `reason` (`seek`, `go_live`, `reconnect`, `audio`) | Every pipeline flush. |
-| MP | `CHECK` | `result` (`ok`, `failed`) | Descrambling check. |
+| MP | `CHECK` | `result` (`ok`, `failed`), `cause` (`check_failed`, `no_video_start`) | Descrambling check. |
 | MPA | `FIRST_FRAME` | — | First picture after `create`. |
 | MPA | `PIPELINE` | `state`, `volume`, `mute` | Pipeline created, state changed, volume or mute changed. |
 | DMX | `PLAYBACK_PIDS` | `video_pid`, `audio_pid` | Playback PIDs selected or the audio PID changed. |
