@@ -1,0 +1,6 @@
+{
+  "subscriber_id": "12345",
+  "kdf": { "salt_hex": "8f1c2a7d9e3b4c5a6f708192a3b4c5d6" },
+  "rest_base_url": "http://127.0.0.1:18080",
+  "http_port": 18081
+}

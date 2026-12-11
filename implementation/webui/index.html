@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IPTV receiver</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- ARCH-01 Web UI: passive views over the video layer of the Native Shell. -->
+<div id="message" class="center hidden"><span class="spinner hidden"></span><span class="text"></span></div>
+<div id="notification" class="hidden"></div>
+<div id="number-entry" class="hidden"></div>
+<div id="volume" class="hidden"><span class="label"></span><div class="bar"><div class="fill"></div></div></div>
+<div id="timeshift" class="hidden"><span class="offset"></span></div>
+
+<div id="banner" class="hidden">
+  <div class="service"><span class="number"></span> <span class="name"></span></div>
+  <div class="event current"><span class="time"></span> <span class="title"></span></div>
+  <div class="event next"><span class="time"></span> <span class="title"></span></div>
+</div>
+
+<div id="channel-list" class="panel hidden"><h2>Channels</h2><ul></ul></div>
+<div id="languages" class="panel hidden"><h2>Audio language</h2><ul></ul></div>
+
+<div id="guide" class="panel opaque hidden">
+  <h2>TV guide <span class="date"></span></h2>
+  <div class="empty hidden">EPG data is currently unavailable.</div>
+  <div class="ruler"></div>
+  <div class="grid"></div>
+  <div class="details"><div class="title"></div><div class="when"></div><div class="description"></div></div>
+</div>
+
+<div id="key-dialog" class="dialog hidden">
+  <h2>Enter your key</h2>
+  <div class="field"><span class="value"></span><span class="cursor">|</span></div>
+  <div class="hint">Tab: show / hide &nbsp; Enter: confirm &nbsp; Esc: close</div>
+  <div class="status"><span class="spinner hidden"></span><span class="text"></span></div>
+  <div class="error"></div>
+</div>
+
+<script src="catalog.js"></script>
+<script src="api-client.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

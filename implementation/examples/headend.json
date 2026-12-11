@@ -1,0 +1,13 @@
+{
+  "subscriber_id": "12345",
+  "seed": "0000000000000000",
+  "salt": "8f1c2a7d9e3b4c5a6f708192a3b4c5d6",
+  "kdf": { "memory_kib": 19456, "iterations": 2, "parallelism": 1 },
+  "host": "127.0.0.1",
+  "rest_port": 18080,
+  "rtsp_port": 18554,
+  "services": [
+    { "service_id": 104, "number": 1, "name": "Das Erste", "media": "../media/svc104.ts" },
+    { "service_id": 105, "number": 2, "name": "WDR Köln", "media": "../media/svc105.ts" }
+  ]
+}
